@@ -41,9 +41,11 @@ static int pontuacao  = 0;
 static int mapa_carros[NUM_PISTAS][LARGURA_GRADE];
 
 /* ================= SEMÁFOROS ================= */
-// Binário (mutex): exclusão mútua do estado do jogo e da matriz de carros
+// Semáforo binário (inicia em 1): protege o estado compartilhado e mapa_carros.
+// Cada thread deve executar sem_wait antes de acessar esses dados e sem_post ao terminar.
 static sem_t sem_estado;
-// Contador: cargas de turbo (pulo duplo)
+// Semáforo contador: cada unidade representa uma carga de turbo disponível.
+// A thread de recarga adiciona cargas; o jogador consome uma com sem_trywait.
 static sem_t sem_turbo;
 
 /* ================= PISTAS ================= */
@@ -72,10 +74,13 @@ static void reiniciar_posicao_jogador(void) {
 }
 
 /* ================= THREADS DE PISTA: MOVIMENTO DOS CARROS ================= */
+// Uma thread independente por pista. Ela inicializa os carros da pista e,
+// em cada ciclo, aguarda seu intervalo e atualiza o mapa protegido por sem_estado.
 static void* thread_pista(void* arg) {
     ConfigPista* cfg = (ConfigPista*)arg;
     int pista = cfg->id_pista;
 
+    // A inicialização dos carros também altera o mapa compartilhado.
     sem_wait(&sem_estado);
     int espacamento = LARGURA_GRADE / MAX_CARROS_PISTA;
     for (int i = 0; i < MAX_CARROS_PISTA; i++) {
@@ -88,6 +93,8 @@ static void* thread_pista(void* arg) {
     while (1) {
         usleep(cfg->velocidade_us);
 
+        // Mantém a atualização dos carros e a verificação de colisão atômicas
+        // em relação à movimentação do jogador e à renderização.
         sem_wait(&sem_estado);
         if (!jogo_ativo) {
             sem_post(&sem_estado);
@@ -112,6 +119,7 @@ static void* thread_pista(void* arg) {
 }
 
 /* ================= THREAD DE RECARGA DE TURBO ================= */
+// Thread periódica que verifica se o jogo continua ativo e repõe até MAX_TURBO cargas.
 static void* thread_recarga_turbo(void* arg) {
     (void)arg;
     while (1) {
@@ -413,6 +421,8 @@ int main(void) {
     ConfigPista configs[NUM_PISTAS];
     const int velocidades[NUM_PISTAS] = {240000, 170000, 290000, 140000, 200000, 260000};
 
+    // Inicializa semáforos compartilhados entre threads deste processo:
+    // sem_estado começa desbloqueado; sem_turbo começa com todas as cargas.
     sem_init(&sem_estado, 0, 1);
     sem_init(&sem_turbo, 0, MAX_TURBO);
 
@@ -439,12 +449,14 @@ int main(void) {
         return 1;
     }
 
+    // Cada thread recebe sua própria configuração de pista, mantida até o join.
     for (int i = 0; i < NUM_PISTAS; i++) {
         configs[i].id_pista = i;
         configs[i].direcao = direcao_da_pista(i);
         configs[i].velocidade_us = velocidades[i];
         pthread_create(&threads_pistas[i], NULL, thread_pista, &configs[i]);
     }
+    // Thread que recarrega o semáforo contador de turbo periodicamente.
     pthread_create(&t_turbo, NULL, thread_recarga_turbo, NULL);
 
     int ativo = 1;
@@ -470,6 +482,7 @@ int main(void) {
 
     SDL_Delay(1800); // mostra a tela de vitória/derrota antes de fechar
 
+    // Aguarda todas as threads terminarem antes de destruir os semáforos.
     pthread_join(t_turbo, NULL);
     for (int i = 0; i < NUM_PISTAS; i++) pthread_join(threads_pistas[i], NULL);
 
