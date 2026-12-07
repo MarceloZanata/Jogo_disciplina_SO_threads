@@ -41,7 +41,7 @@ static int pontuacao  = 0;
 static int mapa_carros[NUM_PISTAS][LARGURA_GRADE];
 
 /* ================= SEMÁFOROS ================= */
-// Semáforo binário (inicia em 1): protege o estado compartilhado e mapa_carros.
+// mutex (inicia em 1): protege o estado compartilhado e mapa_carros.
 // Cada thread deve executar sem_wait antes de acessar esses dados e sem_post ao terminar.
 static sem_t sem_estado;
 // Semáforo contador: cada unidade representa uma carga de turbo disponível.
@@ -93,7 +93,7 @@ static void* thread_pista(void* arg) {
     while (1) {
         usleep(cfg->velocidade_us);
 
-        // Mantém a atualização dos carros e a verificação de colisão atômicas
+        // Mantém a atualização dos carros e a verificação de colisão
         // em relação à movimentação do jogador e à renderização.
         sem_wait(&sem_estado);
         if (!jogo_ativo) {
