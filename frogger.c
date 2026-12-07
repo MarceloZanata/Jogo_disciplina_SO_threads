@@ -144,10 +144,15 @@ static void mover_jogador(SDL_Keycode tecla) {
         case SDLK_SPACE:
         case SDLK_UP:
         case SDLK_w: {
-            // Espaço gasta 1 turbo (se houver) para subir 2 casas
-            int passos = (tecla == SDLK_SPACE && sem_trywait(&sem_turbo) == 0) ? 2 : 1;
-            for (int s = 0; s < passos && jogo_ativo && jogador_y > LINHA_CHEGADA; s++) {
-                jogador_y--;
+            // Turbo salta a primeira pista e verifica apenas a posição de aterrissagem.
+            int passos = 1;
+            if (tecla == SDLK_SPACE && jogador_y > LINHA_CHEGADA &&
+                sem_trywait(&sem_turbo) == 0) {
+                passos = 2;
+            }
+            if (jogador_y > LINHA_CHEGADA) {
+                jogador_y -= passos;
+                if (jogador_y < LINHA_CHEGADA) jogador_y = LINHA_CHEGADA;
                 verificar_colisao();
             }
             break;
